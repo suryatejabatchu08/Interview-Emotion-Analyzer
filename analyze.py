@@ -89,6 +89,7 @@ def main():
     parser.add_argument("--webcam",  action="store_true", help="Record from webcam first")
     parser.add_argument("--name",    type=str, default="Candidate", help="Candidate name")
     parser.add_argument("--sample",  type=int, default=15, help="Sample every N frames (default 15)")
+    parser.add_argument("--debug",   action="store_true", help="Show frame-by-frame emotion detection")
     args = parser.parse_args()
 
     # ── Determine video source ─────────────────────────────────────────────────
@@ -125,6 +126,21 @@ def main():
     if not results:
         print("No faces detected in the video. Please check the video file.")
         sys.exit(1)
+
+    # ── Debug mode: show frame-by-frame detection ───────────────────────────────
+    if args.debug:
+        print("\n" + "="*80)
+        print("FRAME-BY-FRAME EMOTION DETECTION (Debug Mode)")
+        print("="*80)
+        for i, result in enumerate(results[:20]):  # Show first 20 frames
+            print(f"Frame {result.frame_idx:4d} | {result.timestamp:6.2f}s | "
+                  f"Emotion: {result.dominant:10s} | Persona: {result.persona:12s} | "
+                  f"Face: {'Yes' if result.face_found else 'No ':3s}")
+            # Show top 3 emotions
+            top_emotions = sorted(result.scores.items(), key=lambda x: x[1], reverse=True)[:3]
+            scores_str = " | ".join([f"{em[:4]}: {sc*100:.0f}%" for em, sc in top_emotions])
+            print(f"         Top scores: {scores_str}")
+        print("="*80 + "\n")
 
     # ── Score + report ─────────────────────────────────────────────────────────
     scorer    = InterviewScorer()

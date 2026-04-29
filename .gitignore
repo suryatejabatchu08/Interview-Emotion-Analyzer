@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 .venv
 uploads/
+run_experiments.py

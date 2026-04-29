@@ -220,15 +220,26 @@ class ReportChartGenerator:
         report_dir.mkdir(exist_ok=True)
         plt.style.use("seaborn-v0_8-whitegrid")
 
+    def _get_safe_filename(self, candidate_name: str) -> str:
+        """Convert candidate name to safe filename (remove special chars)."""
+        import re
+        import time
+        # Replace spaces and special chars, add timestamp for uniqueness
+        safe_name = re.sub(r'[^\w\s-]', '', candidate_name).strip().replace(' ', '_')
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        return f"{safe_name}_{timestamp}"
+
     def generate_all(self, report: CandidateReport) -> Dict[str, str]:
         """Returns dict of chart_name → file path."""
+        safe_name = self._get_safe_filename(report.name)
         paths = {}
-        paths["timeline"] = self._timeline_chart(report)
-        paths["scores"]   = self._score_bars(report)
-        paths["pie"]      = self._emotion_pie(report)
+        paths["timeline"] = self._timeline_chart(report, safe_name)
+        paths["scores"]   = self._score_bars(report, safe_name)
+        paths["pie"]      = self._emotion_pie(report, safe_name)
+        paths["summary"]  = self._save_summary_report(report, safe_name)
         return paths
 
-    def _timeline_chart(self, report: CandidateReport) -> str:
+    def _timeline_chart(self, report: CandidateReport, safe_name: str = "") -> str:
         df  = report.emotion_timeline
         fig, ax = plt.subplots(figsize=(12, 4))
 
@@ -253,13 +264,14 @@ class ReportChartGenerator:
         ax.legend(loc="upper right", fontsize=8, ncol=4)
         ax.set_ylim(0, 1)
 
-        path = str(self.report_dir / "timeline.png")
+        filename = f"timeline_{safe_name}.png" if safe_name else "timeline.png"
+        path = str(self.report_dir / filename)
         fig.tight_layout()
         fig.savefig(path, dpi=150)
         plt.close(fig)
         return path
 
-    def _score_bars(self, report: CandidateReport) -> str:
+    def _score_bars(self, report: CandidateReport, safe_name: str = "") -> str:
         labels = ["Confidence", "Stress resilience", "Engagement", "Overall"]
         values = [
             report.confidence_score,
@@ -278,13 +290,14 @@ class ReportChartGenerator:
             ax.text(val + 1, bar.get_y() + bar.get_height() / 2,
                     f"{val:.0f}", va="center", fontsize=11)
 
-        path = str(self.report_dir / "scores.png")
+        filename = f"scores_{safe_name}.png" if safe_name else "scores.png"
+        path = str(self.report_dir / filename)
         fig.tight_layout()
         fig.savefig(path, dpi=150)
         plt.close(fig)
         return path
 
-    def _emotion_pie(self, report: CandidateReport) -> str:
+    def _emotion_pie(self, report: CandidateReport, safe_name: str = "") -> str:
         counts  = report.emotion_timeline["dominant"].value_counts()
         colors  = [PERSONA_COLORS.get(EMOTION_TO_PERSONA(e), "#888") for e in counts.index]
 
@@ -293,10 +306,50 @@ class ReportChartGenerator:
                autopct="%1.0f%%", startangle=140)
         ax.set_title(f"Emotion distribution — {report.name}")
 
-        path = str(self.report_dir / "emotion_pie.png")
+        filename = f"emotion_pie_{safe_name}.png" if safe_name else "emotion_pie.png"
+        path = str(self.report_dir / filename)
         fig.tight_layout()
         fig.savefig(path, dpi=150)
         plt.close(fig)
+        return path
+
+    def _save_summary_report(self, report: CandidateReport, safe_name: str = "") -> str:
+        """Save a text summary report."""
+        filename = f"report_{safe_name}.txt" if safe_name else "report.txt"
+        path = str(self.report_dir / filename)
+
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write("=" * 60 + "\n")
+            f.write("INTERVIEW EMOTION ANALYSIS REPORT\n")
+            f.write("=" * 60 + "\n\n")
+            f.write(f"Candidate Name: {report.name}\n")
+            f.write(f"Video Duration: {report.video_duration:.1f} seconds\n")
+            f.write(f"Frames Analyzed: {report.frame_count}\n")
+            f.write(f"Dominant Persona: {report.dominant_persona}\n\n")
+
+            f.write("-" * 60 + "\n")
+            f.write("SCORES\n")
+            f.write("-" * 60 + "\n")
+            f.write(f"Confidence Score:     {report.confidence_score:6.1f} / 100\n")
+            f.write(f"Stress Resilience:    {report.stress_score:6.1f} / 100\n")
+            f.write(f"Engagement Score:     {report.engagement_score:6.1f} / 100\n")
+            f.write("-" * 60 + "\n")
+            f.write(f"OVERALL SCORE:        {report.overall_score:6.1f} / 100\n")
+
+            if report.key_moments:
+                f.write("\n" + "-" * 60 + "\n")
+                f.write("KEY MOMENTS\n")
+                f.write("-" * 60 + "\n")
+                for km in report.key_moments:
+                    mins = int(km.timestamp // 60)
+                    secs = int(km.timestamp % 60)
+                    f.write(f"\n  {mins:02d}:{secs:02d} - {km.label}\n")
+                    f.write(f"           {km.description}\n")
+
+            f.write("\n" + "=" * 60 + "\n")
+            f.write(f"Report saved at: {path}\n")
+            f.write("=" * 60 + "\n")
+
         return path
 
 
